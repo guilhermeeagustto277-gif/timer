@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>timer maçã</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cream:#FBF3E6;
+    --border:#EFE3CC;
+    --ink:#2B2118;
+    --muted:#9C8F78;
+    --green:#2F8F4E;
+    --green-hi:#37A359;
+    --slate:#4F6B85;
+    --slate-hi:#5C7C9A;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:transparent;}
+  body{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  .card{
+    position:relative;
+    background:var(--cream);
+    border:1px solid var(--border);
+    border-radius:18px;
+    padding:18px 20px 16px;
+    width:280px;
+    box-shadow:0 1px 0 rgba(0,0,0,0.03);
+  }
+  .card.running{border-color:var(--green-hi);}
+  .gear{
+    position:absolute;
+    top:10px;
+    right:10px;
+    width:26px;
+    height:26px;
+    border:none;
+    background:transparent;
+    color:var(--muted);
+    font-size:16px;
+    cursor:pointer;
+    border-radius:6px;
+  }
+  .gear:hover{color:var(--ink);}
+  .top-row{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  svg{display:block;}
+  .digits{
+    font-family:"Baloo 2",sans-serif;
+    font-weight:700;
+    font-size:52px;
+    color:var(--ink);
+    font-variant-numeric:tabular-nums;
+    line-height:1;
+  }
+  .settings{
+    display:none;
+    margin-top:14px;
+    padding-top:12px;
+    border-top:1px solid var(--border);
+  }
+  .settings.open{display:block;}
+  .settings-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom:10px;
+  }
+  .settings-row label{font-size:12px;color:var(--muted);}
+  .settings-row input{
+    width:54px;
+    border:1px solid var(--border);
+    background:#fff;
+    border-radius:8px;
+    padding:5px 8px;
+    font-size:13px;
+    color:var(--ink);
+    text-align:center;
+  }
+  .settings-row input:focus{outline:2px solid var(--green-hi);outline-offset:1px;}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;}
+  .chip{
+    border:1px solid var(--border);
+    background:#fff;
+    color:var(--ink);
+    font-size:12px;
+    padding:5px 10px;
+    border-radius:14px;
+    cursor:pointer;
+  }
+  .chip.active{background:var(--green);border-color:var(--green);color:#fff;}
+  .buttons-row{
+    display:flex;
+    gap:10px;
+    margin-top:16px;
+  }
+  button.action{
+    border:none;
+    border-radius:10px;
+    padding:10px 18px;
+    font-size:14px;
+    font-weight:600;
+    color:#fff;
+    cursor:pointer;
+  }
+  .start{background:var(--green);}
+  .start:hover{background:var(--green-hi);}
+  .reset{background:var(--slate);}
+  .reset:hover{background:var(--slate-hi);}
+  button:focus-visible,.chip:focus-visible,.gear:focus-visible{outline:2px solid var(--green-hi);outline-offset:2px;}
+  .status{
+    margin-top:10px;
+    font-size:12px;
+    color:var(--muted);
+    min-height:14px;
+  }
+  .status.done{color:var(--green);font-weight:600;}
+</style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <button class="gear" id="gearBtn" aria-label="personalizar tempo" aria-expanded="false">&#9881;</button>
+
+  <div class="top-row">
+    <div class="digits" id="digits">25:00</div>
+  </div>
+
+  <div class="settings" id="settings">
+    <div class="settings-row">
+      <label for="customMin">minutos:</label>
+      <input type="number" id="customMin" min="1" max="180" value="25">
+    </div>
+    <div class="chips">
+      <button class="chip" data-min="8">8</button>
+      <button class="chip" data-min="12">12</button>
+      <button class="chip" data-min="15">15</button>
+      <button class="chip active" data-min="25">25</button>
+    </div>
+  </div>
+
+  <div class="buttons-row">
+    <button class="action start" id="toggleBtn">iniciar</button>
+    <button class="action reset" id="resetBtn">reiniciar</button>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+</div>
+
+<script>
+  const digitsEl = document.getElementById('digits');
+  const card = document.getElementById('card');
+  const toggleBtn = document.getElementById('toggleBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const gearBtn = document.getElementById('gearBtn');
+  const settings = document.getElementById('settings');
+  const customInput = document.getElementById('customMin');
+  const chips = document.querySelectorAll('.chip');
+  const statusEl = document.getElementById('status');
+
+  let totalSeconds = 25 * 60;
+  let remaining = totalSeconds;
+  let running = false;
+  let intervalId = null;
+
+  function format(s){
+    const m = Math.floor(s / 60).toString().padStart(2,'0');
+    const sec = (s % 60).toString().padStart(2,'0');
+    return m + ':' + sec;
+  }
+
+  function render(){ digitsEl.textContent = format(remaining); }
+
+  function setMinutes(min){
+    totalSeconds = min * 60;
+    remaining = totalSeconds;
+    statusEl.textContent = '';
+    statusEl.classList.remove('done');
+    render();
+  }
+
+  gearBtn.addEventListener('click', () => {
+    const open = settings.classList.toggle('open');
+    gearBtn.setAttribute('aria-expanded', open);
+  });
+
+  chips.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (running) return;
+      chips.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const min = parseInt(btn.dataset.min, 10);
+      customInput.value = min;
+      setMinutes(min);
+    });
+  });
+
+  customInput.addEventListener('change', () => {
+    if (running) return;
+    const val = parseInt(customInput.value, 10);
+    if (val > 0){
+      chips.forEach(b => b.classList.remove('active'));
+      setMinutes(val);
+    }
+  });
+
+  function beep(){
+    try{
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [523, 659, 784].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        const start = ctx.currentTime + i * 0.15;
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+        osc.start(start);
+        osc.stop(start + 0.2);
+      });
+    }catch(e){}
+  }
+
+  function setRunningVisual(isRunning){
+    card.classList.toggle('running', isRunning);
+  }
+
+  function finish(){
+    running = false;
+    clearInterval(intervalId);
+    setRunningVisual(false);
+    toggleBtn.textContent = 'iniciar';
+    statusEl.textContent = 'tempo esgotado · +1 honra';
+    statusEl.classList.add('done');
+    beep();
+  }
+
+  function tick(){
+    remaining -= 1;
+    render();
+    if (remaining <= 0){
+      remaining = 0;
+      render();
+      finish();
+    }
+  }
+
+  function start(){
+    running = true;
+    setRunningVisual(true);
+    toggleBtn.textContent = 'pausar';
+    statusEl.textContent = '';
+    statusEl.classList.remove('done');
+    intervalId = setInterval(tick, 1000);
+  }
+
+  function pause(){
+    running = false;
+    setRunningVisual(false);
+    toggleBtn.textContent = 'continuar';
+    clearInterval(intervalId);
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    if (remaining <= 0) return;
+    running ? pause() : start();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    running = false;
+    clearInterval(intervalId);
+    setRunningVisual(false);
+    remaining = totalSeconds;
+    toggleBtn.textContent = 'iniciar';
+    statusEl.textContent = '';
+    statusEl.classList.remove('done');
+    render();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (document.activeElement === customInput) return;
+    if (e.code === 'Space'){ e.preventDefault(); toggleBtn.click(); }
+    if (e.key === 'r' || e.key === 'R'){ resetBtn.click(); }
+  });
+
+  render();
+</script>
+
+</body>
+</html>
